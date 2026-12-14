@@ -4,6 +4,7 @@ Uso: python3 scripts/build_municipios.py
 Requer: openpyxl, xlrd
 """
 import glob
+import hashlib
 import json
 import os
 import re
@@ -217,12 +218,24 @@ def main():
             for k in MUNICIPIOS
         },
     }
+    js = ('// Gerado por scripts/build_municipios.py a partir das planilhas da SSP-RS. Não editar à mão.\n'
+          'window.MUNICIPIOS_DATA = '
+          + json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+          + ';\n')
     with open(os.path.join(ROOT, 'municipios.js'), 'w', encoding='utf-8') as f:
-        f.write('// Gerado por scripts/build_municipios.py a partir das planilhas da SSP-RS. Não editar à mão.\n')
-        f.write('window.MUNICIPIOS_DATA = ')
-        f.write(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
-        f.write(';\n')
-    print(len(labels), 'meses,', len(MUNICIPIOS), 'municípios')
+        f.write(js)
+
+    # O CDN guarda municipios.js por horas; versionar a URL pelo conteúdo faz a
+    # versão nova aparecer assim que o index.html (cache curto) for atualizado.
+    version = hashlib.sha256(js.encode('utf-8')).hexdigest()[:10]
+    index_path = os.path.join(ROOT, 'index.html')
+    with open(index_path, encoding='utf-8') as f:
+        html = f.read()
+    html, n = re.subn(r'src="municipios\.js(\?v=[^"]*)?"', f'src="municipios.js?v={version}"', html)
+    assert n == 1, 'esperava exatamente um <script src="municipios.js"> no index.html'
+    with open(index_path, 'w', encoding='utf-8') as f:
+        f.write(html)
+    print(len(labels), 'meses,', len(MUNICIPIOS), 'municípios; municipios.js?v=' + version)
 
 
 if __name__ == '__main__':
